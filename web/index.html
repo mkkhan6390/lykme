@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LykMe Face Match Tester</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <section class="toolbar">
+        <div>
+          <p class="eyebrow">LykMe AI</p>
+          <h1>Face Match Tester</h1>
+        </div>
+        <label class="endpoint-control">
+          <span>AI endpoint</span>
+          <input
+            id="endpoint"
+            type="url"
+            value="http://localhost:8000/api/v1/faces/process"
+          />
+        </label>
+      </section>
+
+      <section class="match-grid" aria-label="Face uploads">
+        <article class="upload-panel" data-slot="source">
+          <header>
+            <h2>Reference</h2>
+            <span id="source-status" class="status">Waiting</span>
+          </header>
+          <label class="drop-zone" for="source-input">
+            <img id="source-preview" alt="" />
+            <span>Choose a face image</span>
+          </label>
+          <input id="source-input" type="file" accept="image/*" />
+          <dl id="source-result" class="result-list"></dl>
+        </article>
+
+        <article class="upload-panel" data-slot="candidate">
+          <header>
+            <h2>Candidate</h2>
+            <span id="candidate-status" class="status">Waiting</span>
+          </header>
+          <label class="drop-zone" for="candidate-input">
+            <img id="candidate-preview" alt="" />
+            <span>Choose a face image</span>
+          </label>
+          <input id="candidate-input" type="file" accept="image/*" />
+          <dl id="candidate-result" class="result-list"></dl>
+        </article>
+      </section>
+
+      <section class="score-board" aria-live="polite">
+        <div>
+          <p class="eyebrow">Similarity</p>
+          <strong id="score">--</strong>
+        </div>
+        <meter id="score-meter" min="0" max="100" value="0"></meter>
+        <p id="verdict">Upload two accepted face images to compare embeddings.</p>
+      </section>
+    </main>
+
+    <script src="./app.js"></script>
+  </body>
+</html>

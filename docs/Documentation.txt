@@ -1,0 +1,933 @@
+# LykMe AI Service - Technical Design Document
+
+## Version
+
+1.0
+
+---
+
+# Project Name
+
+**LykMe**
+
+AI-powered platform that helps users discover people who look similar to them using facial similarity.
+
+---
+
+# Goal
+
+Build an independent AI microservice responsible only for facial analysis.
+
+The AI service **must not** know anything about:
+
+* Users
+* Authentication
+* Database models
+* Profiles
+* Messaging
+* Payments
+* Business rules
+
+It only processes images and returns AI results.
+
+---
+
+# Overall System Architecture
+
+```text
+                    React Native
+                         │
+                    Next.js Web
+                         │
+                         ▼
+                 Django REST Backend
+                         │
+        ┌────────────────┴────────────────┐
+        │                                 │
+ PostgreSQL + pgvector             AI Service
+        │                                 │
+        │                          Face Processing
+        │                                 │
+        └────────────────┬────────────────┘
+                         │
+                  Celery Workers
+```
+
+---
+
+# AI Service Responsibilities
+
+The AI service is responsible for:
+
+* Image validation
+* Image preprocessing
+* Face detection
+* Face selection
+* Face alignment
+* Face quality analysis
+* Embedding generation
+* Embedding normalization
+
+The AI service will **NOT**
+
+* Search the database
+* Authenticate users
+* Store embeddings
+* Compute matches
+* Send notifications
+* Store images permanently
+
+---
+
+# Technology Stack
+
+## Language
+
+Python 3.12
+
+---
+
+## Framework
+
+FastAPI
+
+---
+
+## AI
+
+InsightFace
+
+---
+
+## Runtime
+
+ONNX Runtime
+
+---
+
+## Image Processing
+
+OpenCV
+
+Pillow
+
+NumPy
+
+---
+
+## Validation
+
+Pydantic
+
+---
+
+## Logging
+
+Loguru
+
+---
+
+## Server
+
+Uvicorn
+
+---
+
+## Testing
+
+pytest
+
+pytest-asyncio
+
+httpx
+
+---
+
+## Formatting
+
+Black
+
+---
+
+## Linting
+
+Ruff
+
+---
+
+## Type Checking
+
+mypy
+
+---
+
+# Project Structure
+
+```text
+ai-service/
+
+│
+├── app/
+│
+│   ├── api/
+│   │
+│   │     health.py
+│   │     faces.py
+│   │
+│   ├── pipeline/
+│   │
+│   │     base.py
+│   │     context.py
+│   │     pipeline.py
+│   │
+│   ├── stages/
+│   │
+│   │     image_validator.py
+│   │     image_loader.py
+│   │     face_detector.py
+│   │     face_selector.py
+│   │     quality.py
+│   │     aligner.py
+│   │     embedding.py
+│   │
+│   ├── analyzers/
+│   │
+│   │     blur.py
+│   │     brightness.py
+│   │     face_size.py
+│   │     pose.py
+│   │     occlusion.py
+│   │
+│   ├── models/
+│   │
+│   │     base_detector.py
+│   │     insightface_detector.py
+│   │     model_manager.py
+│   │
+│   ├── services/
+│   │
+│   │     similarity.py
+│   │
+│   ├── schemas/
+│   │
+│   │     image.py
+│   │     face.py
+│   │
+│   ├── utils/
+│   │
+│   │     image.py
+│   │     vector.py
+│   │
+│   ├── middleware/
+│   │
+│   ├── dependencies/
+│   │
+│   ├── core/
+│   │
+│   │     config.py
+│   │     logger.py
+│   │     exceptions.py
+│   │
+│   ├── tests/
+│   │
+│   └── main.py
+│
+├── Dockerfile
+├── docker-compose.yml
+├── requirements.txt
+├── pyproject.toml
+├── .env
+├── .env.example
+└── README.md
+```
+
+---
+
+# Design Principles
+
+Every module must have a single responsibility.
+
+API layer
+
+Only HTTP.
+
+Pipeline
+
+Only orchestration.
+
+Stages
+
+One AI operation.
+
+Models
+
+Only load AI models.
+
+Utilities
+
+Pure helper functions.
+
+Business logic must never exist inside routes.
+
+---
+
+# Processing Pipeline
+
+```text
+Upload Image
+
+↓
+
+Validation
+
+↓
+
+Image Loader
+
+↓
+
+Face Detection
+
+↓
+
+Face Selection
+
+↓
+
+Quality Analysis
+
+↓
+
+Face Alignment
+
+↓
+
+Embedding Generation
+
+↓
+
+Normalize Embedding
+
+↓
+
+Return Result
+```
+
+---
+
+# Pipeline Architecture
+
+Every processing step is a PipelineStage.
+
+Each stage
+
+Receives
+
+```python
+PipelineContext
+```
+
+Returns
+
+```python
+PipelineContext
+```
+
+Never return dictionaries between stages.
+
+Only update the context.
+
+---
+
+# Pipeline Context
+
+The shared context contains
+
+```python
+upload_file
+
+image
+
+selected_face
+
+embedding
+
+data
+
+errors
+
+accepted
+```
+
+Future additions
+
+```python
+quality
+
+landmarks
+
+pose
+
+attributes
+
+metadata
+```
+
+---
+
+# Pipeline Stages
+
+## ImageValidatorStage
+
+Responsibilities
+
+* Validate extension
+* Validate file size
+* Validate resolution
+* Validate image format
+
+Output
+
+Image metadata
+
+---
+
+## ImageLoaderStage
+
+Responsibilities
+
+* Decode image
+* Convert RGB
+* Convert NumPy
+* Store image in context
+
+---
+
+## FaceDetectionStage
+
+Responsibilities
+
+* Detect every face
+
+Output
+
+```python
+context.data["faces"]
+```
+
+---
+
+## FaceSelectionStage
+
+Responsibilities
+
+Choose one face.
+
+Current rule
+
+* No face → Reject
+* One face → Accept
+* Multiple faces → Reject
+
+Future
+
+Largest face
+
+Primary face
+
+Manual selection
+
+---
+
+## QualityStage
+
+Runs multiple analyzers.
+
+Blur
+
+Brightness
+
+Pose
+
+Resolution
+
+Face size
+
+Occlusion
+
+Produces
+
+```python
+quality_score
+```
+
+---
+
+## AlignmentStage
+
+Uses facial landmarks.
+
+Rotates face.
+
+Produces aligned face.
+
+---
+
+## EmbeddingStage
+
+Generates embedding.
+
+Normalizes embedding.
+
+Stores embedding in context.
+
+---
+
+# Analyzers
+
+Every quality metric is independent.
+
+Current analyzers
+
+BlurAnalyzer
+
+BrightnessAnalyzer
+
+FaceSizeAnalyzer
+
+PoseAnalyzer
+
+OcclusionAnalyzer
+
+Future analyzers
+
+Glasses
+
+Smile
+
+Expression
+
+Mask
+
+Lighting
+
+Noise
+
+---
+
+# AI Models
+
+Never instantiate models inside stages.
+
+Always load through
+
+```text
+ModelManager
+```
+
+ModelManager responsibilities
+
+* Load once
+* Singleton
+* GPU/CPU configuration
+* Model version tracking
+
+---
+
+# API Endpoints
+
+## GET
+
+```text
+/api/v1/health
+```
+
+Returns service health.
+
+---
+
+## POST
+
+```text
+/api/v1/faces/process
+```
+
+Input
+
+Multipart image.
+
+Pipeline
+
+Validation
+
+↓
+
+Detection
+
+↓
+
+Quality
+
+↓
+
+Alignment
+
+↓
+
+Embedding
+
+↓
+
+Return
+
+---
+
+Future endpoints
+
+```text
+POST /faces/compare
+
+POST /faces/quality
+
+POST /faces/liveness
+
+POST /faces/celebrity
+```
+
+---
+
+# API Response
+
+Success
+
+```json
+{
+  "accepted": true,
+  "embedding_version": "insightface-buffalo_l_v1",
+  "embedding_dimension": 512,
+  "quality_score": 0.97,
+  "embedding": []
+}
+```
+
+Failure
+
+```json
+{
+  "accepted": false,
+  "errors": [
+    {
+      "code": "BLURRY",
+      "message": "Image is too blurry."
+    }
+  ]
+}
+```
+
+---
+
+# Error Codes
+
+INVALID_IMAGE
+
+UNSUPPORTED_FORMAT
+
+IMAGE_TOO_SMALL
+
+IMAGE_TOO_LARGE
+
+NO_FACE_FOUND
+
+MULTIPLE_FACES
+
+LOW_BRIGHTNESS
+
+HIGH_BRIGHTNESS
+
+FACE_TOO_SMALL
+
+HIGH_ROTATION
+
+LOW_QUALITY
+
+MODEL_ERROR
+
+---
+
+# Embeddings
+
+Embedding size
+
+512 dimensions
+
+Always normalize.
+
+Never compare raw vectors.
+
+Store
+
+Embedding
+
+Embedding version
+
+Quality score
+
+Created timestamp
+
+---
+
+# Similarity
+
+Use cosine similarity.
+
+Vectors must already be normalized.
+
+Do not expose raw cosine values directly to users.
+
+Backend decides how to convert similarity into a user-facing percentage.
+
+---
+
+# Model Versioning
+
+Always return
+
+```text
+embedding_version
+```
+
+Example
+
+```text
+insightface-buffalo_l-v1
+```
+
+Never compare embeddings generated by different model versions unless explicitly supported.
+
+---
+
+# Performance Rules
+
+Decode image exactly once.
+
+Never save temporary images to disk.
+
+Keep everything in memory.
+
+Load AI models once.
+
+Avoid repeated initialization.
+
+---
+
+# Security
+
+Maximum upload size
+
+10 MB
+
+Allowed formats
+
+JPEG
+
+PNG
+
+WEBP
+
+Reject corrupted images.
+
+Reject unsupported formats.
+
+Reject multiple faces.
+
+Rate limit endpoints.
+
+Never expose internal exceptions.
+
+---
+
+# Coding Standards
+
+Use type hints everywhere.
+
+No business logic in API routes.
+
+No print statements.
+
+Use Loguru.
+
+Black formatting.
+
+Ruff linting.
+
+pytest for testing.
+
+Document every public class and function.
+
+---
+
+# Testing Requirements
+
+Unit tests
+
+* Image validation
+* Blur analyzer
+* Brightness analyzer
+* Vector normalization
+* Similarity calculation
+* Pipeline execution
+
+Integration tests
+
+* Image upload
+* Face detection
+* Complete pipeline
+
+---
+
+# Deployment
+
+Containerized using Docker.
+
+Runs with
+
+Uvicorn
+
+Environment variables via
+
+.env
+
+Health endpoint available for monitoring.
+
+Future
+
+GPU support
+
+Horizontal scaling
+
+Kubernetes
+
+---
+
+# Future Roadmap
+
+## Phase 1
+
+Infrastructure
+
+FastAPI
+
+Logging
+
+Configuration
+
+Pipeline
+
+Health endpoint
+
+---
+
+## Phase 2
+
+Image validation
+
+Image loading
+
+Pipeline architecture
+
+---
+
+## Phase 3
+
+Face detection
+
+Face selection
+
+Quality analysis
+
+---
+
+## Phase 4
+
+Alignment
+
+Embedding generation
+
+Normalization
+
+---
+
+## Phase 5
+
+Backend integration
+
+PostgreSQL
+
+pgvector
+
+Celery
+
+Nearest neighbor search
+
+---
+
+## Phase 6
+
+Advanced AI
+
+Liveness detection
+
+Celebrity lookalikes
+
+Age estimation
+
+Hair recommendations
+
+Beard recommendations
+
+Face clustering
+
+Expression analysis
+
+---
+
+# Non-Goals
+
+The AI service must never contain:
+
+Authentication
+
+Authorization
+
+Database business logic
+
+User profiles
+
+Messaging
+
+Payments
+
+Search ranking
+
+Recommendation logic
+
+Business rules
+
+Those belong to the Django backend.
+
+---
+
+# Development Philosophy
+
+The AI service should be:
+
+* Stateless
+* Modular
+* Testable
+* Versioned
+* Replaceable
+* Horizontally scalable
+* Framework-independent internally
+* Focused solely on facial analysis
+
+Every new feature should be implemented as a new pipeline stage, analyzer, or model implementation without modifying existing stages wherever possible.
